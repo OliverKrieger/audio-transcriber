@@ -1,0 +1,10 @@
+[project]
+name = "audiotranscriber"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "faster-whisper>=1.2.1",
+    "tqdm>=4.67.1",
+]
