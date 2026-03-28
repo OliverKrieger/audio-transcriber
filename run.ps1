@@ -1,13 +1,13 @@
 # run.ps1
 # Usage:
-#   ./run.ps1 --convert
-#   ./run.ps1 --transcribe
-#   ./run.ps1 --convert-transcribe
+#   ./run.ps1 -convert
+#   ./run.ps1 -transcribe
+#   ./run.ps1 -convert-transcribe
 #
 # Examples:
-#   ./run.ps1 --convert --format wav --mono
-#   ./run.ps1 --convert-transcribe --format mp3 --bitrate 160k
-#   ./run.ps1 --transcribe --model large-v3
+#   ./run.ps1 -convert -format wav -mono
+#   ./run.ps1 -convert-transcribe -format mp3 -bitrate 160k
+#   ./run.ps1 -transcribe -model large-v3
 
 [CmdletBinding(DefaultParameterSetName = "Transcribe")]
 param(
