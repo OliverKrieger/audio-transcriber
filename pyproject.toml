@@ -8,3 +8,9 @@ dependencies = [
     "faster-whisper>=1.2.1",
     "tqdm>=4.67.1",
 ]
+
+[project.optional-dependencies]
+gpu = [
+    "nvidia-cublas-cu12",
+    "nvidia-cudnn-cu12==9.*",
+]

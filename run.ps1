@@ -5,7 +5,7 @@
 #   ./run.ps1 -convert-transcribe
 #
 # Examples:
-#   ./run.ps1 -convert -format wav -mono
+#   ./run.ps1 -convert -format mp3
 #   ./run.ps1 -convert-transcribe -format mp3 -bitrate 160k
 #   ./run.ps1 -transcribe -model large-v3
 
@@ -90,12 +90,8 @@ Write-Host "Mode: $mode"
 # Build args for Python
 $pyArgs = @()
 
-# Your Python main uses --convert to enable conversion first.
-if ($mode -ne "transcribe") {
-    $pyArgs += "--convert"
-}
-
 $pyArgs += @(
+    "--mode", $mode,
     "--format", $format,
     "--bitrate", $bitrate,
     "--model", $model,

@@ -12,5 +12,15 @@ wheels/
 # Virtual environments
 .venv
 
-data
-output
+data/converted/*
+!data/converted/.gitkeep
+data/input/*
+!data/input/.gitkeep
+output/*
+!output/.gitkeep
+
+# Codex
+.codex
+
+# glossary
+glossary.txt

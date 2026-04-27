@@ -5,7 +5,7 @@ import math
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, List
+from typing import List
 
 from faster_whisper import WhisperModel
 from tqdm import tqdm
@@ -23,12 +23,20 @@ class TranscribeConfig:
         "It contains fantasy names, locations, titles, and in-character dialogue. "
         "Do not modernise or correct names."
     )
+    timestamps: bool = True
     overwrite: bool = False
 
 
 SUPPORTED_TRANSCRIBE_EXTS = {
     ".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".webm", ".mp4", ".mkv", ".mov", ".avi"
 }
+
+
+def format_timestamp(seconds: float) -> str:
+    total_seconds = max(0, int(round(seconds)))
+    hours, remainder = divmod(total_seconds, 3600)
+    minutes, seconds = divmod(remainder, 60)
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
 
 
 def get_duration_seconds(path: Path) -> float:
@@ -83,7 +91,13 @@ def transcribe_file(src: Path, out_txt: Path, cfg: TranscribeConfig) -> None:
         dynamic_ncols=True,
     ) as pbar:
         for seg in segments:
-            f.write(seg.text.strip() + "\n")
+            text = seg.text.strip()
+            if cfg.timestamps:
+                start = format_timestamp(seg.start)
+                end = format_timestamp(seg.end)
+                f.write(f"[{start} -> {end}] {text}\n")
+            else:
+                f.write(text + "\n")
 
             progress = min(total_seconds_int, int(seg.end))
             delta = max(0, progress - last_progress)
@@ -106,6 +120,7 @@ def transcribe_folder(
     beam_size: int = 5,
     vad_filter: bool = True,
     initial_prompt: str = TranscribeConfig.initial_prompt,
+    timestamps: bool = True,
     overwrite: bool = False,
 ) -> List[Path]:
     input_dir = Path(input_dir)
@@ -121,6 +136,7 @@ def transcribe_folder(
         beam_size=beam_size,
         vad_filter=vad_filter,
         initial_prompt=initial_prompt,
+        timestamps=timestamps,
         overwrite=overwrite,
     )
 

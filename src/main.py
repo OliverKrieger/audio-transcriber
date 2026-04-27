@@ -8,15 +8,42 @@ from converter.converter import convert_folder
 from transcribe.transcribe import transcribe_folder
 
 
+def load_glossary_prompt(glossary_file: Path | None) -> str:
+    if glossary_file is None or not glossary_file.exists():
+        return ""
+
+    terms = [
+        line.strip()
+        for line in glossary_file.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    if not terms:
+        return ""
+
+    return (
+        "Campaign glossary. Prefer these exact names, spellings, and terms when heard: "
+        + "; ".join(terms)
+        + "."
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         description="Batch convert (optional) then transcribe OBS/Discord recordings using faster-whisper."
     )
 
     p.add_argument(
+        "--mode",
+        choices=["convert", "transcribe", "convert-transcribe"],
+        default="transcribe",
+        help="Work mode: convert only, transcribe only, or convert then transcribe (default: transcribe).",
+    )
+    p.add_argument(
         "--convert",
-        action="store_true",
-        help="Run conversion first: data/input -> data/converted, then transcribe data/converted.",
+        dest="mode",
+        const="convert-transcribe",
+        action="store_const",
+        help="Legacy alias for --mode convert-transcribe.",
     )
     p.add_argument(
         "--input-dir",
@@ -95,6 +122,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="Disable VAD filter (default is enabled).",
     )
     p.add_argument(
+        "--no-timestamps",
+        action="store_true",
+        help="Write plain transcript lines without timestamps (timestamps are enabled by default).",
+    )
+    p.add_argument(
+        "--glossary-file",
+        type=Path,
+        default=Path("glossary.txt"),
+        help="Optional campaign glossary file to add to the Whisper prompt (default: glossary.txt).",
+    )
+    p.add_argument(
         "--initial-prompt",
         default=(
             "This is a tabletop roleplaying game session. "
@@ -112,9 +150,9 @@ def main() -> None:
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
-    if args.convert:
+    if args.mode in {"convert", "convert-transcribe"}:
         args.converted_dir.mkdir(parents=True, exist_ok=True)
-        converted_files = convert_folder(
+        convert_folder(
             input_dir=args.input_dir,
             output_dir=args.converted_dir,
             out_format=args.format,
@@ -123,13 +161,21 @@ def main() -> None:
             mono=args.mono,
             overwrite=args.overwrite,
         )
+
+    if args.mode == "convert":
+        return
+
+    if args.mode == "convert-transcribe":
         source_dir = args.converted_dir
-        if not converted_files:
-            print("No files converted (maybe input folder is empty). Nothing to transcribe.")
+        if not args.converted_dir.exists() or not any(args.converted_dir.iterdir()):
+            print("No converted files found after conversion. Nothing to transcribe.")
             return
     else:
         # If not converting, prefer converted_dir if it has files, else input_dir.
         source_dir = args.converted_dir if args.converted_dir.exists() and any(args.converted_dir.iterdir()) else args.input_dir
+
+    glossary_prompt = load_glossary_prompt(args.glossary_file)
+    initial_prompt = " ".join(part for part in [args.initial_prompt, glossary_prompt] if part)
 
     transcribe_folder(
         input_dir=source_dir,
@@ -139,7 +185,8 @@ def main() -> None:
         compute_type=args.compute_type,
         beam_size=args.beam_size,
         vad_filter=not args.no_vad,
-        initial_prompt=args.initial_prompt,
+        initial_prompt=initial_prompt,
+        timestamps=not args.no_timestamps,
         overwrite=args.overwrite,
     )
 
