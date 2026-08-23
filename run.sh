@@ -36,6 +36,11 @@ beam_size="5"
 vad="true"
 timestamps="true"
 glossary_file="glossary.txt"
+diarize="false"
+num_speakers=""
+min_speakers=""
+max_speakers=""
+max_utterance_gap="1.5"
 
 usage() {
     cat <<'USAGE'
@@ -74,6 +79,11 @@ Flags:
   --no-vad                  Disable voice activity detection.
   --no-timestamps           Write transcript lines without [HH:MM:SS -> HH:MM:SS].
   --glossary-file PATH      Campaign glossary file. Default: glossary.txt.
+  --diarize                 Detect speakers and merge words into conversational turns.
+  --num-speakers N          Exact number of speakers, if known.
+  --min-speakers N          Minimum expected number of speakers.
+  --max-speakers N          Maximum expected number of speakers.
+  --max-utterance-gap SEC   Max same-speaker silence to merge. Default: 1.5.
   --overwrite               Overwrite converted files and transcripts.
   -h, --help                Show this help.
 USAGE
@@ -143,6 +153,26 @@ while [[ $# -gt 0 ]]; do
             ;;
         --glossary-file)
             glossary_file="$2"
+            shift 2
+            ;;
+        --diarize)
+            diarize="true"
+            shift
+            ;;
+        --num-speakers)
+            num_speakers="$2"
+            shift 2
+            ;;
+        --min-speakers)
+            min_speakers="$2"
+            shift 2
+            ;;
+        --max-speakers)
+            max_speakers="$2"
+            shift 2
+            ;;
+        --max-utterance-gap)
+            max_utterance_gap="$2"
             shift 2
             ;;
         --overwrite)
@@ -257,6 +287,22 @@ fi
 
 if [[ "$timestamps" == "false" ]]; then
     py_args+=("--no-timestamps")
+fi
+
+if [[ "$diarize" == "true" ]]; then
+    py_args+=("--diarize" "--max-utterance-gap" "$max_utterance_gap")
+fi
+
+if [[ -n "$num_speakers" ]]; then
+    py_args+=("--num-speakers" "$num_speakers")
+fi
+
+if [[ -n "$min_speakers" ]]; then
+    py_args+=("--min-speakers" "$min_speakers")
+fi
+
+if [[ -n "$max_speakers" ]]; then
+    py_args+=("--max-speakers" "$max_speakers")
 fi
 
 echo

@@ -8,6 +8,9 @@ dependencies = [
     "faster-whisper>=1.2.1",
     "pyannote-audio>=4.0.7",
     "tqdm>=4.67.1",
+    "torch==2.13.0",
+    "torchaudio==2.11.0",
+    "torchcodec",
 ]
 
 [project.optional-dependencies]
@@ -15,3 +18,13 @@ gpu = [
     "nvidia-cublas-cu12",
     "nvidia-cudnn-cu12==9.*",
 ]
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu126" }
+torchaudio = { index = "pytorch-cu126" }
+torchcodec = { index = "pytorch-cu126" }

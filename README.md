@@ -39,3 +39,50 @@ For intsance:
 # Add campaign-specific words here, one per line.
 # Blank lines and lines starting with # are ignored.
 ```
+## Speaker diarization
+
+Speaker diarization is optional and uses `pyannote.audio` Community-1 alongside faster-whisper. Whisper still performs the transcription; pyannote detects speaker turns, and the transcript writer aligns word timestamps to those turns and merges adjacent words from the same speaker.
+
+1. Accept the access conditions for `pyannote/speaker-diarization-community-1` on Hugging Face.
+2. Create a Hugging Face read token.
+3. Create a `.env` file in the project root (it is ignored by git):
+
+```text
+HF_TOKEN=hf_your_token_here
+```
+
+Run diarization on Linux:
+
+```bash
+./run.sh --convert-transcribe --format flac --mono --sample-rate 16000 --diarize
+```
+
+If you know the number of people in the recording, supplying it usually helps speaker clustering:
+
+```bash
+./run.sh --convert-transcribe --format flac --mono --sample-rate 16000 --diarize --num-speakers 5
+```
+
+Or provide a range:
+
+```bash
+./run.sh --convert-transcribe --diarize --min-speakers 4 --max-speakers 6
+```
+
+PowerShell equivalents:
+
+```powershell
+./run.ps1 -convert-transcribe -format flac -mono -sampleRate 16000 -diarize -numSpeakers 5
+```
+
+Diarized output looks like:
+
+```text
+[00:07:24 -> 00:07:26] Speaker 1: And why do I feel like Ren's got all the money?
+[00:07:26 -> 00:07:27] Speaker 2: I've got all the money.
+[00:07:28 -> 00:07:31] Speaker 1: Oh, thank... Thank the gods.
+```
+
+`--max-utterance-gap` controls how much silence may occur between words before a new transcript line is started, even when pyannote believes the same person is still speaking. The default is 1.5 seconds.
+
+Diarization is opt-in. Without `--diarize`, transcript output remains in the original faster-whisper segment format.

@@ -5,7 +5,7 @@ import argparse
 from pathlib import Path
 
 from converter.converter import convert_folder
-from transcribe.transcribe import transcribe_folder
+from pipeline.runner import process_folder
 
 
 def load_glossary_prompt(glossary_file: Path | None) -> str:
@@ -142,11 +142,49 @@ def build_parser() -> argparse.ArgumentParser:
         help="Initial prompt to help with context/names.",
     )
 
+    # Speaker diarization options
+    p.add_argument(
+        "--diarize",
+        action="store_true",
+        help="Detect speakers with pyannote and reconstruct conversational turns.",
+    )
+    p.add_argument(
+        "--num-speakers",
+        type=int,
+        default=None,
+        help="Exact number of speakers, if known.",
+    )
+    p.add_argument(
+        "--min-speakers",
+        type=int,
+        default=None,
+        help="Minimum expected number of speakers.",
+    )
+    p.add_argument(
+        "--max-speakers",
+        type=int,
+        default=None,
+        help="Maximum expected number of speakers.",
+    )
+    p.add_argument(
+        "--max-utterance-gap",
+        type=float,
+        default=1.5,
+        help="Maximum silence in seconds for merging adjacent words from the same speaker (default: 1.5).",
+    )
+
     return p
 
 
 def main() -> None:
     args = build_parser().parse_args()
+
+    if args.num_speakers is not None and (args.min_speakers is not None or args.max_speakers is not None):
+        raise SystemExit("Use either --num-speakers or --min-speakers/--max-speakers, not both.")
+    if args.min_speakers is not None and args.max_speakers is not None and args.min_speakers > args.max_speakers:
+        raise SystemExit("--min-speakers cannot be greater than --max-speakers.")
+    if args.max_utterance_gap < 0:
+        raise SystemExit("--max-utterance-gap must be zero or greater.")
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -177,7 +215,7 @@ def main() -> None:
     glossary_prompt = load_glossary_prompt(args.glossary_file)
     initial_prompt = " ".join(part for part in [args.initial_prompt, glossary_prompt] if part)
 
-    transcribe_folder(
+    process_folder(
         input_dir=source_dir,
         output_dir=args.output_dir,
         model_name=args.model,
@@ -188,6 +226,11 @@ def main() -> None:
         initial_prompt=initial_prompt,
         timestamps=not args.no_timestamps,
         overwrite=args.overwrite,
+        diarize=args.diarize,
+        num_speakers=args.num_speakers,
+        min_speakers=args.min_speakers,
+        max_speakers=args.max_speakers,
+        max_utterance_gap=args.max_utterance_gap,
     )
 
 

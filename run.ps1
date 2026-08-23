@@ -54,7 +54,22 @@ param(
     [int]$beamSize = 5,
 
     [Parameter()]
-    [switch]$noVad
+    [switch]$noVad,
+
+    [Parameter()]
+    [switch]$diarize,
+
+    [Parameter()]
+    [int]$numSpeakers,
+
+    [Parameter()]
+    [int]$minSpeakers,
+
+    [Parameter()]
+    [int]$maxSpeakers,
+
+    [Parameter()]
+    [double]$maxUtteranceGap = 1.5
 )
 
 Set-StrictMode -Version Latest
@@ -104,6 +119,13 @@ if ($sampleRate) { $pyArgs += @("--sample-rate", "$sampleRate") }
 if ($mono) { $pyArgs += "--mono" }
 if ($overwrite) { $pyArgs += "--overwrite" }
 if ($noVad) { $pyArgs += "--no-vad" }
+if ($diarize) {
+    $pyArgs += "--diarize"
+    $pyArgs += @("--max-utterance-gap", "$maxUtteranceGap")
+}
+if ($numSpeakers) { $pyArgs += @("--num-speakers", "$numSpeakers") }
+if ($minSpeakers) { $pyArgs += @("--min-speakers", "$minSpeakers") }
+if ($maxSpeakers) { $pyArgs += @("--max-speakers", "$maxSpeakers") }
 
 Write-Host ""
 Write-Host "Running: uv run python src/main.py $($pyArgs -join ' ')"
