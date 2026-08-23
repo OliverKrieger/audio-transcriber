@@ -12,6 +12,9 @@ wheels/
 # Virtual environments
 .venv
 
+# Environment files
+.env
+
 data/converted/*
 !data/converted/.gitkeep
 data/input/*

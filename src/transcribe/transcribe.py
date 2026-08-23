@@ -79,6 +79,7 @@ def transcribe_file(src: Path, out_txt: Path, cfg: TranscribeConfig) -> None:
         vad_filter=cfg.vad_filter,
         condition_on_previous_text=True,
         initial_prompt=cfg.initial_prompt,
+        word_timestamps=True,
     )
 
     print(f"  Language: {info.language} | Length: {total_seconds/60:.1f} min")
