@@ -86,3 +86,25 @@ Diarized output looks like:
 `--max-utterance-gap` controls how much silence may occur between words before a new transcript line is started, even when pyannote believes the same person is still speaking. The default is 1.5 seconds.
 
 Diarization is opt-in. Without `--diarize`, transcript output remains in the original faster-whisper segment format.
+
+## Long-recording diarization chunking
+
+Speaker diarization is checkpointed and processed in bounded chunks so multi-hour recordings do not require pyannote to hold the whole recording's embedding workload at once.
+
+Defaults:
+
+- Core chunk size: 900 seconds (15 minutes)
+- Context overlap: 30 seconds on each side
+- Chunk checkpoints: `output/.diarization_cache/<recording>/chunk_XXXX.json`
+- Temporary extracted WAV chunks: automatically removed in `finally`; stale scratch data is also removed on the next run after a hard crash
+- Completed chunk checkpoints are reused after a failure
+- The chunk cache is removed after the final diarized transcript is successfully merged, unless `--keep-diarization-cache` is set
+
+Example using smaller 5-minute chunks if memory is still tight:
+
+```bash
+./run.sh --convert-transcribe --format flac --mono --sample-rate 16000 \
+  --diarize --num-speakers 5 --diarization-chunk-seconds 300
+```
+
+The `--num-speakers` value is treated as the expected speaker count for the whole recording. Individual chunks are allowed to contain fewer active speakers, and speaker embeddings are used to reconcile chunk-local identities into stable `Speaker 1`, `Speaker 2`, etc. labels in the final output.

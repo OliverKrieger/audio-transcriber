@@ -172,6 +172,29 @@ def build_parser() -> argparse.ArgumentParser:
         default=1.5,
         help="Maximum silence in seconds for merging adjacent words from the same speaker (default: 1.5).",
     )
+    p.add_argument(
+        "--diarization-chunk-seconds",
+        type=float,
+        default=900.0,
+        help="Core diarization chunk size in seconds (default: 900 / 15 minutes).",
+    )
+    p.add_argument(
+        "--diarization-overlap-seconds",
+        type=float,
+        default=30.0,
+        help="Extra audio context on each side of a diarization chunk (default: 30).",
+    )
+    p.add_argument(
+        "--speaker-match-threshold",
+        type=float,
+        default=0.50,
+        help="Cosine similarity threshold for matching speakers across chunks when speaker count is not exact (default: 0.50).",
+    )
+    p.add_argument(
+        "--keep-diarization-cache",
+        action="store_true",
+        help="Keep per-chunk diarization checkpoints after a successful final merge (default: clean them).",
+    )
 
     return p
 
@@ -185,6 +208,12 @@ def main() -> None:
         raise SystemExit("--min-speakers cannot be greater than --max-speakers.")
     if args.max_utterance_gap < 0:
         raise SystemExit("--max-utterance-gap must be zero or greater.")
+    if args.diarization_chunk_seconds <= 0:
+        raise SystemExit("--diarization-chunk-seconds must be greater than zero.")
+    if args.diarization_overlap_seconds < 0:
+        raise SystemExit("--diarization-overlap-seconds must be zero or greater.")
+    if not -1.0 <= args.speaker_match_threshold <= 1.0:
+        raise SystemExit("--speaker-match-threshold must be between -1 and 1.")
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -231,6 +260,10 @@ def main() -> None:
         min_speakers=args.min_speakers,
         max_speakers=args.max_speakers,
         max_utterance_gap=args.max_utterance_gap,
+        diarization_chunk_seconds=args.diarization_chunk_seconds,
+        diarization_overlap_seconds=args.diarization_overlap_seconds,
+        speaker_match_threshold=args.speaker_match_threshold,
+        keep_diarization_cache=args.keep_diarization_cache,
     )
 
 

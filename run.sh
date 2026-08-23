@@ -41,6 +41,10 @@ num_speakers=""
 min_speakers=""
 max_speakers=""
 max_utterance_gap="1.5"
+diarization_chunk_seconds="900"
+diarization_overlap_seconds="30"
+speaker_match_threshold="0.50"
+keep_diarization_cache="false"
 
 usage() {
     cat <<'USAGE'
@@ -84,6 +88,10 @@ Flags:
   --min-speakers N          Minimum expected number of speakers.
   --max-speakers N          Maximum expected number of speakers.
   --max-utterance-gap SEC   Max same-speaker silence to merge. Default: 1.5.
+  --diarization-chunk-seconds SEC   Core diarization chunk size. Default: 900 (15 min).
+  --diarization-overlap-seconds SEC Extra context on each side of a chunk. Default: 30.
+  --speaker-match-threshold N       Cross-chunk cosine match threshold. Default: 0.50.
+  --keep-diarization-cache          Keep chunk checkpoints after a successful merge.
   --overwrite               Overwrite converted files and transcripts.
   -h, --help                Show this help.
 USAGE
@@ -174,6 +182,22 @@ while [[ $# -gt 0 ]]; do
         --max-utterance-gap)
             max_utterance_gap="$2"
             shift 2
+            ;;
+        --diarization-chunk-seconds)
+            diarization_chunk_seconds="$2"
+            shift 2
+            ;;
+        --diarization-overlap-seconds)
+            diarization_overlap_seconds="$2"
+            shift 2
+            ;;
+        --speaker-match-threshold)
+            speaker_match_threshold="$2"
+            shift 2
+            ;;
+        --keep-diarization-cache)
+            keep_diarization_cache="true"
+            shift
             ;;
         --overwrite)
             overwrite="true"
@@ -290,7 +314,16 @@ if [[ "$timestamps" == "false" ]]; then
 fi
 
 if [[ "$diarize" == "true" ]]; then
-    py_args+=("--diarize" "--max-utterance-gap" "$max_utterance_gap")
+    py_args+=(
+        "--diarize"
+        "--max-utterance-gap" "$max_utterance_gap"
+        "--diarization-chunk-seconds" "$diarization_chunk_seconds"
+        "--diarization-overlap-seconds" "$diarization_overlap_seconds"
+        "--speaker-match-threshold" "$speaker_match_threshold"
+    )
+    if [[ "$keep_diarization_cache" == "true" ]]; then
+        py_args+=("--keep-diarization-cache")
+    fi
 fi
 
 if [[ -n "$num_speakers" ]]; then

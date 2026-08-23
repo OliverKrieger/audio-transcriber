@@ -69,7 +69,19 @@ param(
     [int]$maxSpeakers,
 
     [Parameter()]
-    [double]$maxUtteranceGap = 1.5
+    [double]$maxUtteranceGap = 1.5,
+
+    [Parameter()]
+    [double]$diarizationChunkSeconds = 900,
+
+    [Parameter()]
+    [double]$diarizationOverlapSeconds = 30,
+
+    [Parameter()]
+    [double]$speakerMatchThreshold = 0.50,
+
+    [Parameter()]
+    [switch]$keepDiarizationCache
 )
 
 Set-StrictMode -Version Latest
@@ -121,7 +133,13 @@ if ($overwrite) { $pyArgs += "--overwrite" }
 if ($noVad) { $pyArgs += "--no-vad" }
 if ($diarize) {
     $pyArgs += "--diarize"
-    $pyArgs += @("--max-utterance-gap", "$maxUtteranceGap")
+    $pyArgs += @(
+        "--max-utterance-gap", "$maxUtteranceGap",
+        "--diarization-chunk-seconds", "$diarizationChunkSeconds",
+        "--diarization-overlap-seconds", "$diarizationOverlapSeconds",
+        "--speaker-match-threshold", "$speakerMatchThreshold"
+    )
+    if ($keepDiarizationCache) { $pyArgs += "--keep-diarization-cache" }
 }
 if ($numSpeakers) { $pyArgs += @("--num-speakers", "$numSpeakers") }
 if ($minSpeakers) { $pyArgs += @("--min-speakers", "$minSpeakers") }

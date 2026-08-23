@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import List
 
-from diarize.diarize import SpeakerTurn, diarize_file
+from diarize.diarize import SpeakerTurn, diarize_file_chunked
 from transcribe.transcribe import (
     SUPPORTED_TRANSCRIBE_EXTS,
     TranscribeConfig,
@@ -24,6 +24,10 @@ class DiarizeConfig:
     max_utterance_gap: float = 1.5
     timestamps: bool = True
     overwrite: bool = False
+    chunk_seconds: float = 900.0
+    overlap_seconds: float = 30.0
+    speaker_match_threshold: float = 0.50
+    cleanup_chunk_cache: bool = True
 
 
 @dataclass
@@ -160,13 +164,22 @@ def run_diarization_stage(
         return True
 
     print("  Diarizing speakers...")
+    cache_dir = diarized_txt.parent / ".diarization_cache" / src.stem
     try:
-        turns = diarize_file(
+        from transcribe.transcribe import get_duration_seconds
+
+        turns = diarize_file_chunked(
             src,
+            cache_dir,
+            duration=get_duration_seconds(src),
             device=cfg.device,
             num_speakers=cfg.num_speakers,
             min_speakers=cfg.min_speakers,
             max_speakers=cfg.max_speakers,
+            chunk_seconds=cfg.chunk_seconds,
+            overlap_seconds=cfg.overlap_seconds,
+            speaker_match_threshold=cfg.speaker_match_threshold,
+            overwrite=cfg.overwrite,
         )
         utterances = build_utterances(words, turns, max_gap=cfg.max_utterance_gap)
         _write_diarized_transcript(diarized_txt, utterances, timestamps=cfg.timestamps)
@@ -176,6 +189,10 @@ def run_diarization_stage(
         return False
 
     speakers = {u.speaker for u in utterances if u.speaker != "Unknown Speaker"}
+    if cfg.cleanup_chunk_cache:
+        import shutil
+        shutil.rmtree(cache_dir, ignore_errors=True)
+        print("  ✔ Diarization chunk checkpoints cleaned up after successful merge")
     print(f"  ✔ Diarized transcript saved: {diarized_txt}")
     print(f"  Speakers detected: {len(speakers)}")
     return True
@@ -219,6 +236,10 @@ def process_folder(
     min_speakers: int | None = None,
     max_speakers: int | None = None,
     max_utterance_gap: float = 1.5,
+    diarization_chunk_seconds: float = 900.0,
+    diarization_overlap_seconds: float = 30.0,
+    speaker_match_threshold: float = 0.50,
+    keep_diarization_cache: bool = False,
 ) -> List[Path]:
     input_dir = Path(input_dir)
     output_dir = Path(output_dir)
@@ -245,6 +266,10 @@ def process_folder(
         max_utterance_gap=max_utterance_gap,
         timestamps=timestamps,
         overwrite=overwrite,
+        chunk_seconds=diarization_chunk_seconds,
+        overlap_seconds=diarization_overlap_seconds,
+        speaker_match_threshold=speaker_match_threshold,
+        cleanup_chunk_cache=not keep_diarization_cache,
     )
 
     files = [
