@@ -191,6 +191,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Cosine similarity threshold for matching speakers across chunks when speaker count is not exact (default: 0.50).",
     )
     p.add_argument(
+        "--diarization-cooldown-seconds",
+        type=float,
+        default=30.0,
+        help="Idle time between diarization workers to allow cooling (default: 30 seconds).",
+    )
+    p.add_argument(
         "--keep-diarization-cache",
         action="store_true",
         help="Keep per-chunk diarization checkpoints after a successful final merge (default: clean them).",
@@ -214,6 +220,8 @@ def main() -> None:
         raise SystemExit("--diarization-overlap-seconds must be zero or greater.")
     if not -1.0 <= args.speaker_match_threshold <= 1.0:
         raise SystemExit("--speaker-match-threshold must be between -1 and 1.")
+    if args.diarization_cooldown_seconds < 0:
+        raise SystemExit("--diarization-cooldown-seconds must be zero or greater.")
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -263,6 +271,7 @@ def main() -> None:
         diarization_chunk_seconds=args.diarization_chunk_seconds,
         diarization_overlap_seconds=args.diarization_overlap_seconds,
         speaker_match_threshold=args.speaker_match_threshold,
+        diarization_cooldown_seconds=args.diarization_cooldown_seconds,
         keep_diarization_cache=args.keep_diarization_cache,
     )
 

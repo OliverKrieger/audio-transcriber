@@ -81,6 +81,9 @@ param(
     [double]$speakerMatchThreshold = 0.50,
 
     [Parameter()]
+    [double]$diarizationCooldownSeconds = 30,
+
+    [Parameter()]
     [switch]$keepDiarizationCache
 )
 
@@ -137,7 +140,8 @@ if ($diarize) {
         "--max-utterance-gap", "$maxUtteranceGap",
         "--diarization-chunk-seconds", "$diarizationChunkSeconds",
         "--diarization-overlap-seconds", "$diarizationOverlapSeconds",
-        "--speaker-match-threshold", "$speakerMatchThreshold"
+        "--speaker-match-threshold", "$speakerMatchThreshold",
+        "--diarization-cooldown-seconds", "$diarizationCooldownSeconds"
     )
     if ($keepDiarizationCache) { $pyArgs += "--keep-diarization-cache" }
 }

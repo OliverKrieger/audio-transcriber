@@ -27,6 +27,7 @@ class DiarizeConfig:
     chunk_seconds: float = 900.0
     overlap_seconds: float = 30.0
     speaker_match_threshold: float = 0.50
+    cooldown_seconds: float = 30.0
     cleanup_chunk_cache: bool = True
 
 
@@ -179,6 +180,7 @@ def run_diarization_stage(
             chunk_seconds=cfg.chunk_seconds,
             overlap_seconds=cfg.overlap_seconds,
             speaker_match_threshold=cfg.speaker_match_threshold,
+            cooldown_seconds=cfg.cooldown_seconds,
             overwrite=cfg.overwrite,
         )
         utterances = build_utterances(words, turns, max_gap=cfg.max_utterance_gap)
@@ -239,6 +241,7 @@ def process_folder(
     diarization_chunk_seconds: float = 900.0,
     diarization_overlap_seconds: float = 30.0,
     speaker_match_threshold: float = 0.50,
+    diarization_cooldown_seconds: float = 30.0,
     keep_diarization_cache: bool = False,
 ) -> List[Path]:
     input_dir = Path(input_dir)
@@ -269,6 +272,7 @@ def process_folder(
         chunk_seconds=diarization_chunk_seconds,
         overlap_seconds=diarization_overlap_seconds,
         speaker_match_threshold=speaker_match_threshold,
+        cooldown_seconds=diarization_cooldown_seconds,
         cleanup_chunk_cache=not keep_diarization_cache,
     )
 

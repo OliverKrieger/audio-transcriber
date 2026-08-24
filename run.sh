@@ -44,6 +44,7 @@ max_utterance_gap="1.5"
 diarization_chunk_seconds="900"
 diarization_overlap_seconds="30"
 speaker_match_threshold="0.50"
+diarization_cooldown_seconds="30"
 keep_diarization_cache="false"
 
 usage() {
@@ -91,6 +92,7 @@ Flags:
   --diarization-chunk-seconds SEC   Core diarization chunk size. Default: 900 (15 min).
   --diarization-overlap-seconds SEC Extra context on each side of a chunk. Default: 30.
   --speaker-match-threshold N       Cross-chunk cosine match threshold. Default: 0.50.
+  --diarization-cooldown-seconds SEC Idle time between diarization workers. Default: 30.
   --keep-diarization-cache          Keep chunk checkpoints after a successful merge.
   --overwrite               Overwrite converted files and transcripts.
   -h, --help                Show this help.
@@ -193,6 +195,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --speaker-match-threshold)
             speaker_match_threshold="$2"
+            shift 2
+            ;;
+        --diarization-cooldown-seconds)
+            diarization_cooldown_seconds="$2"
             shift 2
             ;;
         --keep-diarization-cache)
@@ -320,6 +326,7 @@ if [[ "$diarize" == "true" ]]; then
         "--diarization-chunk-seconds" "$diarization_chunk_seconds"
         "--diarization-overlap-seconds" "$diarization_overlap_seconds"
         "--speaker-match-threshold" "$speaker_match_threshold"
+        "--diarization-cooldown-seconds" "$diarization_cooldown_seconds"
     )
     if [[ "$keep_diarization_cache" == "true" ]]; then
         py_args+=("--keep-diarization-cache")

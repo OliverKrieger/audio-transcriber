@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -496,6 +497,7 @@ def diarize_file_chunked(
     chunk_seconds: float = 900.0,
     overlap_seconds: float = 30.0,
     speaker_match_threshold: float = 0.50,
+    cooldown_seconds: float = 30.0,
     overwrite: bool = False,
 ) -> list[SpeakerTurn]:
     """Checkpointed diarization with one isolated worker process per chunk."""
@@ -551,6 +553,13 @@ def diarize_file_chunked(
 
         existing_by_index[spec.index] = _chunk_from_json(checkpoint)
         print(f"  ✔ Chunk checkpoint saved: {checkpoint.name}")
+
+        if cooldown_seconds > 0 and spec.index < len(specs) - 1:
+            print(
+                f"  ❄ Cooling down for {cooldown_seconds:.0f}s before next worker...",
+                flush=True,
+            )
+            time.sleep(cooldown_seconds)
 
     # Checkpoints contain only compact CPU data (turns + speaker embeddings).
     # Loading these together is intentionally cheap compared with retaining

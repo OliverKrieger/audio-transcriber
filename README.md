@@ -125,3 +125,16 @@ The existing chunk controls still apply:
 Each completed chunk is atomically checkpointed under `output/.diarization_cache/<recording>/`. If a worker fails, previously completed checkpoints remain and are skipped on the next run. Temporary WAV scratch files are removed in `finally`; stale scratch left by a hard system crash is removed automatically on the next invocation. After a successful final merge, chunk checkpoints are removed unless `--keep-diarization-cache` is supplied.
 
 CUDA workers print allocated/reserved/free GPU memory before model loading, after model loading, and after the chunk so memory behaviour can be inspected directly. Because the worker process then exits, the next chunk starts with a fresh CUDA process state.
+
+
+### Diarization worker cooldown
+
+Diarization workers are isolated into separate processes. By default the runner now waits **30 seconds** after each completed worker (except the final worker) before starting the next one, allowing the system to cool between sustained inference chunks.
+
+Override the delay with:
+
+```bash
+./run.sh --convert-transcribe --format flac --mono --sample-rate 16000 --diarize --num-speakers 5 --diarization-cooldown-seconds 60
+```
+
+Use `--diarization-cooldown-seconds 0` to disable the pause.
