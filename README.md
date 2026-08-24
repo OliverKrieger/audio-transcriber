@@ -108,3 +108,20 @@ Example using smaller 5-minute chunks if memory is still tight:
 ```
 
 The `--num-speakers` value is treated as the expected speaker count for the whole recording. Individual chunks are allowed to contain fewer active speakers, and speaker embeddings are used to reconcile chunk-local identities into stable `Speaker 1`, `Speaker 2`, etc. labels in the final output.
+
+## Diarization worker isolation
+
+Long recordings are diarized in configurable chunks, and **each chunk runs in a fresh Python subprocess**. This is intentional: when the worker exits, its PyTorch model, CUDA context, cuDNN workspaces, cached tensors, and other GPU allocations are released at the process boundary instead of accumulating across a multi-hour recording.
+
+The existing chunk controls still apply:
+
+```bash
+./run.sh --convert-transcribe --format flac --mono --sample-rate 16000 \
+  --diarize --num-speakers 5 \
+  --diarization-chunk-seconds 300 \
+  --diarization-overlap-seconds 30
+```
+
+Each completed chunk is atomically checkpointed under `output/.diarization_cache/<recording>/`. If a worker fails, previously completed checkpoints remain and are skipped on the next run. Temporary WAV scratch files are removed in `finally`; stale scratch left by a hard system crash is removed automatically on the next invocation. After a successful final merge, chunk checkpoints are removed unless `--keep-diarization-cache` is supplied.
+
+CUDA workers print allocated/reserved/free GPU memory before model loading, after model loading, and after the chunk so memory behaviour can be inspected directly. Because the worker process then exits, the next chunk starts with a fresh CUDA process state.

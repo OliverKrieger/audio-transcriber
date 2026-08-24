@@ -1,18 +1,16 @@
 from __future__ import annotations
 
-import gc
 import json
 import math
 import os
 import shutil
 import subprocess
+import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
 import numpy as np
-from pyannote.audio import Pipeline
-from pyannote.audio.pipelines.utils.hook import ProgressHook
 
 
 MODEL_NAME = "pyannote/speaker-diarization-community-1"
@@ -70,7 +68,8 @@ def _atomic_json_write(path: Path, data: Any) -> None:
         tmp_path.unlink(missing_ok=True)
 
 
-def _build_pipeline(device: str) -> Pipeline:
+def _build_pipeline(device: str) -> Any:
+    from pyannote.audio import Pipeline
     _load_root_env()
     token = os.environ.get("HF_TOKEN")
     if not token:
@@ -176,7 +175,7 @@ def _extract_chunk(src: Path, dst: Path, spec: ChunkSpec) -> None:
 
 
 def _run_chunk(
-    pipeline: Pipeline,
+    pipeline: Any,
     chunk_path: Path,
     spec: ChunkSpec,
     *,
@@ -189,6 +188,8 @@ def _run_chunk(
         min_speakers=min_speakers,
         max_speakers=max_speakers,
     )
+
+    from pyannote.audio.pipelines.utils.hook import ProgressHook
 
     with ProgressHook() as hook:
         output = pipeline(str(chunk_path), **kwargs, hook=hook)
@@ -251,7 +252,7 @@ def _manifest_data(
 ) -> dict[str, Any]:
     stat = src.stat()
     return {
-        "version": 1,
+        "version": 2,
         "model": MODEL_NAME,
         "source": str(src.resolve()),
         "source_size": stat.st_size,
@@ -423,6 +424,66 @@ def _reconcile_chunk_speakers(
     return collapsed
 
 
+def _run_chunk_worker(
+    src: Path,
+    cache_dir: Path,
+    spec: ChunkSpec,
+    *,
+    device: str,
+    num_speakers: int | None,
+    min_speakers: int | None,
+    max_speakers: int | None,
+) -> None:
+    """Run one diarization chunk in an isolated Python process.
+
+    The worker owns the pyannote pipeline/CUDA context and exits after writing
+    the checkpoint. This gives each chunk a hard process-level memory reset.
+    """
+    checkpoint = cache_dir / f"chunk_{spec.index:04d}.json"
+    tmp_dir = cache_dir / ".tmp"
+    chunk_path = tmp_dir / f"chunk_{spec.index:04d}.wav"
+    worker_script = Path(__file__).with_name("worker.py")
+
+    # Only one worker is active at a time, so the shared scratch directory is safe.
+    shutil.rmtree(tmp_dir, ignore_errors=True)
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+
+    try:
+        _extract_chunk(src, chunk_path, spec)
+
+        args = [
+            sys.executable,
+            str(worker_script),
+            "--chunk-path",
+            str(chunk_path),
+            "--checkpoint",
+            str(checkpoint),
+            "--device",
+            device,
+            "--spec-json",
+            json.dumps(asdict(spec), separators=(",", ":")),
+        ]
+        if num_speakers is not None:
+            args.extend(["--num-speakers", str(num_speakers)])
+        if min_speakers is not None:
+            args.extend(["--min-speakers", str(min_speakers)])
+        if max_speakers is not None:
+            args.extend(["--max-speakers", str(max_speakers)])
+
+        # Do not capture stdout/stderr: pyannote progress and worker memory logs
+        # should remain visible in the parent terminal.
+        subprocess.run(args, check=True)
+
+        if not checkpoint.exists():
+            raise RuntimeError(
+                f"Diarization worker exited successfully but did not create {checkpoint.name}."
+            )
+    finally:
+        # Normal worker errors clean scratch immediately. If the whole machine
+        # hard-crashes, _prepare_cache removes this directory on the next run.
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
 def diarize_file_chunked(
     src: Path,
     cache_dir: Path,
@@ -437,7 +498,7 @@ def diarize_file_chunked(
     speaker_match_threshold: float = 0.50,
     overwrite: bool = False,
 ) -> list[SpeakerTurn]:
-    """Checkpointed, bounded-memory diarization for long recordings."""
+    """Checkpointed diarization with one isolated worker process per chunk."""
     manifest = _manifest_data(
         src,
         duration=duration,
@@ -458,78 +519,47 @@ def diarize_file_chunked(
         f"  Diarization chunks: {len(specs)} × up to {chunk_seconds / 60:.1f} min "
         f"(+ {overlap_seconds:.0f}s context each side)"
     )
+    print("  Isolation: one fresh pyannote/CUDA worker process per chunk")
 
-    chunk_results: list[ChunkResult] = []
-    missing_specs: list[ChunkSpec] = []
+    existing_by_index: dict[int, ChunkResult] = {}
+
     for spec in specs:
         checkpoint = cache_dir / f"chunk_{spec.index:04d}.json"
+
         if checkpoint.exists() and not overwrite:
             try:
-                chunk_results.append(_chunk_from_json(checkpoint))
+                existing_by_index[spec.index] = _chunk_from_json(checkpoint)
                 print(f"  ↷ Chunk {spec.index + 1}/{len(specs)} skipped (checkpoint exists)")
                 continue
             except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError):
                 checkpoint.unlink(missing_ok=True)
-        missing_specs.append(spec)
 
-    if missing_specs:
-        pipeline = _build_pipeline(device)
-        try:
-            # Preserve original order while filling missing checkpoints.
-            existing_by_index = {result.spec.index: result for result in chunk_results}
-            for spec in missing_specs:
-                checkpoint = cache_dir / f"chunk_{spec.index:04d}.json"
-                tmp_dir = cache_dir / ".tmp"
-                chunk_path = tmp_dir / f"chunk_{spec.index:04d}.wav"
-                shutil.rmtree(tmp_dir, ignore_errors=True)
-                tmp_dir.mkdir(parents=True, exist_ok=True)
+        print(
+            f"  Chunk {spec.index + 1}/{len(specs)}: "
+            f"{spec.core_start / 60:.1f}-{spec.core_end / 60:.1f} min"
+        )
 
-                print(
-                    f"  Chunk {spec.index + 1}/{len(specs)}: "
-                    f"{spec.core_start / 60:.1f}-{spec.core_end / 60:.1f} min"
-                )
-                try:
-                    _extract_chunk(src, chunk_path, spec)
-                    result = _run_chunk(
-                        pipeline,
-                        chunk_path,
-                        spec,
-                        num_speakers=num_speakers,
-                        min_speakers=min_speakers,
-                        max_speakers=max_speakers,
-                    )
-                    _atomic_json_write(checkpoint, _chunk_to_json(result))
-                    existing_by_index[spec.index] = result
-                    print(f"  ✔ Chunk checkpoint saved: {checkpoint.name}")
-                finally:
-                    # Normal exceptions clean immediately. On a hard reboot the next
-                    # invocation removes this same .tmp directory in _prepare_cache.
-                    shutil.rmtree(tmp_dir, ignore_errors=True)
-                    gc.collect()
-                    if device == "cuda":
-                        try:
-                            import torch
+        _run_chunk_worker(
+            src,
+            cache_dir,
+            spec,
+            device=device,
+            num_speakers=num_speakers,
+            min_speakers=min_speakers,
+            max_speakers=max_speakers,
+        )
 
-                            torch.cuda.empty_cache()
-                        except Exception:
-                            pass
+        existing_by_index[spec.index] = _chunk_from_json(checkpoint)
+        print(f"  ✔ Chunk checkpoint saved: {checkpoint.name}")
 
-            chunk_results = [existing_by_index[spec.index] for spec in specs]
-        finally:
-            del pipeline
-            gc.collect()
-            if device == "cuda":
-                try:
-                    import torch
-
-                    torch.cuda.empty_cache()
-                except Exception:
-                    pass
-    else:
-        chunk_results.sort(key=lambda result: result.spec.index)
+    # Checkpoints contain only compact CPU data (turns + speaker embeddings).
+    # Loading these together is intentionally cheap compared with retaining
+    # pyannote/PyTorch inference state from every chunk.
+    chunk_results = [existing_by_index[spec.index] for spec in specs]
 
     return _reconcile_chunk_speakers(
         chunk_results,
         exact_num_speakers=num_speakers,
         match_threshold=speaker_match_threshold,
     )
+
