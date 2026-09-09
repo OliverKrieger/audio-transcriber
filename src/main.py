@@ -92,6 +92,16 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Overwrite existing converted files / transcripts.",
     )
+    p.add_argument(
+        "--stitch-prefix",
+        default=None,
+        help="Convert files whose names start with this prefix into one output, ordered by modified date/time.",
+    )
+    p.add_argument(
+        "--stitch-output-stem",
+        default=None,
+        help="Output filename without extension for --stitch-prefix. Defaults to the prefix with trailing separators removed.",
+    )
 
     # Transcription options
     p.add_argument(
@@ -235,6 +245,8 @@ def main() -> None:
             sample_rate=args.sample_rate,
             mono=args.mono,
             overwrite=args.overwrite,
+            stitch_prefix=args.stitch_prefix,
+            stitch_output_stem=args.stitch_output_stem,
         )
 
     if args.mode == "convert":

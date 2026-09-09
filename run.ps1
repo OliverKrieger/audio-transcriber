@@ -39,6 +39,12 @@ param(
     [Parameter()]
     [switch]$overwrite,
 
+    [Parameter()]
+    [string]$stitchPrefix,
+
+    [Parameter()]
+    [string]$stitchOutputStem,
+
     # Transcription args
     [Parameter()]
     [string]$model = "large-v3",
@@ -133,6 +139,8 @@ $pyArgs += @(
 if ($sampleRate) { $pyArgs += @("--sample-rate", "$sampleRate") }
 if ($mono) { $pyArgs += "--mono" }
 if ($overwrite) { $pyArgs += "--overwrite" }
+if ($stitchPrefix) { $pyArgs += @("--stitch-prefix", "$stitchPrefix") }
+if ($stitchOutputStem) { $pyArgs += @("--stitch-output-stem", "$stitchOutputStem") }
 if ($noVad) { $pyArgs += "--no-vad" }
 if ($diarize) {
     $pyArgs += "--diarize"

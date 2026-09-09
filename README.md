@@ -22,6 +22,9 @@ Useful Linux flags:
 # Quality-focused default for D&D sessions
 ./run.sh --convert-transcribe --format flac --mono --sample-rate 16000
 
+# Stitch split recordings with the same prefix into one converted file
+./run.sh --convert --format mp3 --stitch-prefix Session_17_
+
 # Force CPU
 ./run.sh --convert-transcribe --device cpu --compute-type int8
 
@@ -33,6 +36,8 @@ Useful Linux flags:
 ```
 
 Add campaign-specific names, places, factions, and spellings to `glossary.txt`, one per line. The transcription prompt will include that glossary automatically.
+
+`--stitch-prefix` converts all supported files whose names start with that prefix into a single converted output, ordered by each file's modified date/time. For example, `Session_17_part1.mkv`, `Session_17_part2.mkv`, and `Session_17_part3.mkv` become `data/converted/Session_17.mp3` by default. Use `--stitch-output-stem MyOutputName` to choose the output filename without the extension.
 
 For intsance:
 ```

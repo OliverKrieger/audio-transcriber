@@ -29,6 +29,8 @@ bitrate="160k"
 sample_rate=""
 mono="false"
 overwrite="false"
+stitch_prefix=""
+stitch_output_stem=""
 model="large-v3"
 device="auto"
 compute_type="auto"
@@ -77,6 +79,8 @@ Flags:
   --sample-rate RATE        Resample audio.
   --no-sample-rate          Keep original sample rate. Default.
   --mono / --no-mono        Force mono output. Default: --no-mono.
+  --stitch-prefix PREFIX    Convert matching files into one output ordered by modified time.
+  --stitch-output-stem STEM Output filename without extension for --stitch-prefix.
   --model MODEL             Whisper model. Default: large-v3.
   --device DEVICE           auto, cpu, cuda. Default: auto.
   --compute-type TYPE       auto, int8, float16, int8_float16, etc. Default: auto.
@@ -209,6 +213,14 @@ while [[ $# -gt 0 ]]; do
             overwrite="true"
             shift
             ;;
+        --stitch-prefix)
+            stitch_prefix="$2"
+            shift 2
+            ;;
+        --stitch-output-stem)
+            stitch_output_stem="$2"
+            shift 2
+            ;;
         -h|--help)
             usage
             exit 0
@@ -309,6 +321,14 @@ fi
 
 if [[ "$overwrite" == "true" ]]; then
     py_args+=("--overwrite")
+fi
+
+if [[ -n "$stitch_prefix" ]]; then
+    py_args+=("--stitch-prefix" "$stitch_prefix")
+fi
+
+if [[ -n "$stitch_output_stem" ]]; then
+    py_args+=("--stitch-output-stem" "$stitch_output_stem")
 fi
 
 if [[ "$vad" == "false" ]]; then
