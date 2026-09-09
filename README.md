@@ -132,14 +132,20 @@ Each completed chunk is atomically checkpointed under `output/.diarization_cache
 CUDA workers print allocated/reserved/free GPU memory before model loading, after model loading, and after the chunk so memory behaviour can be inspected directly. Because the worker process then exits, the next chunk starts with a fresh CUDA process state.
 
 
-### Diarization worker cooldown
+### GPU thermal guard
 
-Diarization workers are isolated into separate processes. By default the runner now waits **30 seconds** after each completed worker (except the final worker) before starting the next one, allowing the system to cool between sustained inference chunks.
+CUDA diarization is protected by a temperature-driven NVIDIA GPU thermal guard. It replaces the old fixed worker cooldown: before every pyannote worker, the parent checks the actual GPU temperature, and on Linux it continues monitoring while the worker runs. If the GPU reaches the pause threshold, the isolated worker is suspended with `SIGSTOP`; once the GPU cools to the lower resume threshold it is continued with `SIGCONT`. This also handles residual GPU heat immediately after Whisper transcription without a separate pre-cool timer.
 
-Override the delay with:
+The defaults intentionally leave headroom below a typical high thermal limit:
 
 ```bash
-./run.sh --convert-transcribe --format flac --mono --sample-rate 16000 --diarize --num-speakers 5 --diarization-cooldown-seconds 60
+./run.sh --convert-transcribe --format flac --mono --sample-rate 16000 \
+  --diarize --num-speakers 5 \
+  --gpu-pause-temp 84 \
+  --gpu-resume-temp 75 \
+  --gpu-thermal-poll-seconds 1
 ```
 
-Use `--diarization-cooldown-seconds 0` to disable the pause.
+`--gpu-pause-temp` should be set a few degrees below the GPU/driver limit because already-submitted CUDA work can briefly continue after the process is suspended. The gap between pause and resume temperatures provides hysteresis and prevents rapid stop/start cycling. The guard is enabled automatically for CUDA diarization and can be explicitly disabled with `--no-gpu-thermal-guard`. Use `--gpu-device-index` if diarization runs on a GPU other than device 0.
+
+The implementation uses NVIDIA NVML via the `nvidia-ml-py` package. On non-POSIX platforms the controller can still delay worker startup until the GPU is cool, but active `SIGSTOP`/`SIGCONT` suspension is Linux/POSIX-specific.

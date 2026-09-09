@@ -87,7 +87,19 @@ param(
     [double]$speakerMatchThreshold = 0.50,
 
     [Parameter()]
-    [double]$diarizationCooldownSeconds = 30,
+    [switch]$noGpuThermalGuard,
+
+    [Parameter()]
+    [int]$gpuDeviceIndex = 0,
+
+    [Parameter()]
+    [int]$gpuPauseTemp = 84,
+
+    [Parameter()]
+    [int]$gpuResumeTemp = 75,
+
+    [Parameter()]
+    [double]$gpuThermalPollSeconds = 1.0,
 
     [Parameter()]
     [switch]$keepDiarizationCache
@@ -149,8 +161,12 @@ if ($diarize) {
         "--diarization-chunk-seconds", "$diarizationChunkSeconds",
         "--diarization-overlap-seconds", "$diarizationOverlapSeconds",
         "--speaker-match-threshold", "$speakerMatchThreshold",
-        "--diarization-cooldown-seconds", "$diarizationCooldownSeconds"
+        "--gpu-device-index", "$gpuDeviceIndex",
+        "--gpu-pause-temp", "$gpuPauseTemp",
+        "--gpu-resume-temp", "$gpuResumeTemp",
+        "--gpu-thermal-poll-seconds", "$gpuThermalPollSeconds"
     )
+    if ($noGpuThermalGuard) { $pyArgs += "--no-gpu-thermal-guard" }
     if ($keepDiarizationCache) { $pyArgs += "--keep-diarization-cache" }
 }
 if ($numSpeakers) { $pyArgs += @("--num-speakers", "$numSpeakers") }

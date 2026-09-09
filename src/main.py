@@ -201,10 +201,42 @@ def build_parser() -> argparse.ArgumentParser:
         help="Cosine similarity threshold for matching speakers across chunks when speaker count is not exact (default: 0.50).",
     )
     p.add_argument(
-        "--diarization-cooldown-seconds",
+        "--no-gpu-thermal-guard",
+        action="store_true",
+        help=(
+            "Disable NVIDIA GPU temperature protection during CUDA diarization. "
+            "The guard is enabled by default for CUDA."
+        ),
+    )
+    p.add_argument(
+        "--gpu-device-index",
+        type=int,
+        default=0,
+        help="NVIDIA GPU index monitored by the thermal guard (default: 0).",
+    )
+    p.add_argument(
+        "--gpu-pause-temp",
+        type=int,
+        default=84,
+        help=(
+            "Pause a running diarization worker at this GPU temperature in °C "
+            "(default: 84). Leave headroom below the hardware limit."
+        ),
+    )
+    p.add_argument(
+        "--gpu-resume-temp",
+        type=int,
+        default=75,
+        help=(
+            "Resume a thermally paused diarization worker once the GPU cools to "
+            "this temperature in °C (default: 75)."
+        ),
+    )
+    p.add_argument(
+        "--gpu-thermal-poll-seconds",
         type=float,
-        default=30.0,
-        help="Idle time between diarization workers to allow cooling (default: 30 seconds).",
+        default=1.0,
+        help="GPU temperature polling interval in seconds (default: 1).",
     )
     p.add_argument(
         "--keep-diarization-cache",
@@ -230,8 +262,16 @@ def main() -> None:
         raise SystemExit("--diarization-overlap-seconds must be zero or greater.")
     if not -1.0 <= args.speaker_match_threshold <= 1.0:
         raise SystemExit("--speaker-match-threshold must be between -1 and 1.")
-    if args.diarization_cooldown_seconds < 0:
-        raise SystemExit("--diarization-cooldown-seconds must be zero or greater.")
+    if args.gpu_device_index < 0:
+        raise SystemExit("--gpu-device-index must be zero or greater.")
+    if args.gpu_pause_temp <= 0:
+        raise SystemExit("--gpu-pause-temp must be greater than zero.")
+    if args.gpu_resume_temp <= 0:
+        raise SystemExit("--gpu-resume-temp must be greater than zero.")
+    if args.gpu_resume_temp >= args.gpu_pause_temp:
+        raise SystemExit("--gpu-resume-temp must be lower than --gpu-pause-temp.")
+    if args.gpu_thermal_poll_seconds <= 0:
+        raise SystemExit("--gpu-thermal-poll-seconds must be greater than zero.")
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -283,7 +323,11 @@ def main() -> None:
         diarization_chunk_seconds=args.diarization_chunk_seconds,
         diarization_overlap_seconds=args.diarization_overlap_seconds,
         speaker_match_threshold=args.speaker_match_threshold,
-        diarization_cooldown_seconds=args.diarization_cooldown_seconds,
+        gpu_thermal_guard=not args.no_gpu_thermal_guard,
+        gpu_device_index=args.gpu_device_index,
+        gpu_pause_temp_c=args.gpu_pause_temp,
+        gpu_resume_temp_c=args.gpu_resume_temp,
+        gpu_thermal_poll_seconds=args.gpu_thermal_poll_seconds,
         keep_diarization_cache=args.keep_diarization_cache,
     )
 

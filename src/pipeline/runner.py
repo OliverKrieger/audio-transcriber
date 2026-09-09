@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import List
 
+from gpu.thermal import GpuThermalConfig, GpuThermalController
 from diarize.diarize import SpeakerTurn, diarize_file_chunked
 from transcribe.transcribe import (
     SUPPORTED_TRANSCRIBE_EXTS,
@@ -27,7 +28,11 @@ class DiarizeConfig:
     chunk_seconds: float = 900.0
     overlap_seconds: float = 30.0
     speaker_match_threshold: float = 0.50
-    cooldown_seconds: float = 30.0
+    gpu_thermal_guard: bool = True
+    gpu_device_index: int = 0
+    gpu_pause_temp_c: int = 84
+    gpu_resume_temp_c: int = 75
+    gpu_thermal_poll_seconds: float = 1.0
     cleanup_chunk_cache: bool = True
 
 
@@ -169,20 +174,38 @@ def run_diarization_stage(
     try:
         from transcribe.transcribe import get_duration_seconds
 
-        turns = diarize_file_chunked(
-            src,
-            cache_dir,
-            duration=get_duration_seconds(src),
-            device=cfg.device,
-            num_speakers=cfg.num_speakers,
-            min_speakers=cfg.min_speakers,
-            max_speakers=cfg.max_speakers,
-            chunk_seconds=cfg.chunk_seconds,
-            overlap_seconds=cfg.overlap_seconds,
-            speaker_match_threshold=cfg.speaker_match_threshold,
-            cooldown_seconds=cfg.cooldown_seconds,
-            overwrite=cfg.overwrite,
-        )
+        thermal_controller: GpuThermalController | None = None
+        if cfg.device == "cuda" and cfg.gpu_thermal_guard:
+            thermal_controller = GpuThermalController(
+                GpuThermalConfig(
+                    enabled=True,
+                    device_index=cfg.gpu_device_index,
+                    pause_temp_c=cfg.gpu_pause_temp_c,
+                    resume_temp_c=cfg.gpu_resume_temp_c,
+                    poll_seconds=cfg.gpu_thermal_poll_seconds,
+                )
+            )
+
+        if thermal_controller is not None:
+            thermal_controller.start()
+        try:
+            turns = diarize_file_chunked(
+                src,
+                cache_dir,
+                duration=get_duration_seconds(src),
+                device=cfg.device,
+                num_speakers=cfg.num_speakers,
+                min_speakers=cfg.min_speakers,
+                max_speakers=cfg.max_speakers,
+                chunk_seconds=cfg.chunk_seconds,
+                overlap_seconds=cfg.overlap_seconds,
+                speaker_match_threshold=cfg.speaker_match_threshold,
+                thermal_controller=thermal_controller,
+                overwrite=cfg.overwrite,
+            )
+        finally:
+            if thermal_controller is not None:
+                thermal_controller.close()
         utterances = build_utterances(words, turns, max_gap=cfg.max_utterance_gap)
         _write_diarized_transcript(diarized_txt, utterances, timestamps=cfg.timestamps)
     except Exception as exc:
@@ -241,7 +264,11 @@ def process_folder(
     diarization_chunk_seconds: float = 900.0,
     diarization_overlap_seconds: float = 30.0,
     speaker_match_threshold: float = 0.50,
-    diarization_cooldown_seconds: float = 30.0,
+    gpu_thermal_guard: bool = True,
+    gpu_device_index: int = 0,
+    gpu_pause_temp_c: int = 84,
+    gpu_resume_temp_c: int = 75,
+    gpu_thermal_poll_seconds: float = 1.0,
     keep_diarization_cache: bool = False,
 ) -> List[Path]:
     input_dir = Path(input_dir)
@@ -272,7 +299,11 @@ def process_folder(
         chunk_seconds=diarization_chunk_seconds,
         overlap_seconds=diarization_overlap_seconds,
         speaker_match_threshold=speaker_match_threshold,
-        cooldown_seconds=diarization_cooldown_seconds,
+        gpu_thermal_guard=gpu_thermal_guard,
+        gpu_device_index=gpu_device_index,
+        gpu_pause_temp_c=gpu_pause_temp_c,
+        gpu_resume_temp_c=gpu_resume_temp_c,
+        gpu_thermal_poll_seconds=gpu_thermal_poll_seconds,
         cleanup_chunk_cache=not keep_diarization_cache,
     )
 

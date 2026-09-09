@@ -46,7 +46,11 @@ max_utterance_gap="1.5"
 diarization_chunk_seconds="900"
 diarization_overlap_seconds="30"
 speaker_match_threshold="0.50"
-diarization_cooldown_seconds="30"
+gpu_thermal_guard="true"
+gpu_device_index="0"
+gpu_pause_temp="84"
+gpu_resume_temp="75"
+gpu_thermal_poll_seconds="1"
 keep_diarization_cache="false"
 
 usage() {
@@ -96,7 +100,11 @@ Flags:
   --diarization-chunk-seconds SEC   Core diarization chunk size. Default: 900 (15 min).
   --diarization-overlap-seconds SEC Extra context on each side of a chunk. Default: 30.
   --speaker-match-threshold N       Cross-chunk cosine match threshold. Default: 0.50.
-  --diarization-cooldown-seconds SEC Idle time between diarization workers. Default: 30.
+  --no-gpu-thermal-guard             Disable GPU thermal protection for CUDA diarization.
+  --gpu-device-index N               NVIDIA GPU index to monitor. Default: 0.
+  --gpu-pause-temp C                 Pause diarization at this GPU temperature. Default: 84.
+  --gpu-resume-temp C                Resume once cooled to this temperature. Default: 75.
+  --gpu-thermal-poll-seconds SEC     Temperature polling interval. Default: 1.
   --keep-diarization-cache          Keep chunk checkpoints after a successful merge.
   --overwrite               Overwrite converted files and transcripts.
   -h, --help                Show this help.
@@ -201,8 +209,24 @@ while [[ $# -gt 0 ]]; do
             speaker_match_threshold="$2"
             shift 2
             ;;
-        --diarization-cooldown-seconds)
-            diarization_cooldown_seconds="$2"
+        --no-gpu-thermal-guard)
+            gpu_thermal_guard="false"
+            shift
+            ;;
+        --gpu-device-index)
+            gpu_device_index="$2"
+            shift 2
+            ;;
+        --gpu-pause-temp)
+            gpu_pause_temp="$2"
+            shift 2
+            ;;
+        --gpu-resume-temp)
+            gpu_resume_temp="$2"
+            shift 2
+            ;;
+        --gpu-thermal-poll-seconds)
+            gpu_thermal_poll_seconds="$2"
             shift 2
             ;;
         --keep-diarization-cache)
@@ -346,8 +370,14 @@ if [[ "$diarize" == "true" ]]; then
         "--diarization-chunk-seconds" "$diarization_chunk_seconds"
         "--diarization-overlap-seconds" "$diarization_overlap_seconds"
         "--speaker-match-threshold" "$speaker_match_threshold"
-        "--diarization-cooldown-seconds" "$diarization_cooldown_seconds"
+        "--gpu-device-index" "$gpu_device_index"
+        "--gpu-pause-temp" "$gpu_pause_temp"
+        "--gpu-resume-temp" "$gpu_resume_temp"
+        "--gpu-thermal-poll-seconds" "$gpu_thermal_poll_seconds"
     )
+    if [[ "$gpu_thermal_guard" == "false" ]]; then
+        py_args+=("--no-gpu-thermal-guard")
+    fi
     if [[ "$keep_diarization_cache" == "true" ]]; then
         py_args+=("--keep-diarization-cache")
     fi

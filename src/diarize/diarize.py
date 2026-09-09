@@ -6,12 +6,13 @@ import os
 import shutil
 import subprocess
 import sys
-import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+
+from gpu.thermal import GpuThermalController
 
 
 MODEL_NAME = "pyannote/speaker-diarization-community-1"
@@ -434,6 +435,7 @@ def _run_chunk_worker(
     num_speakers: int | None,
     min_speakers: int | None,
     max_speakers: int | None,
+    thermal_controller: GpuThermalController | None,
 ) -> None:
     """Run one diarization chunk in an isolated Python process.
 
@@ -472,8 +474,20 @@ def _run_chunk_worker(
             args.extend(["--max-speakers", str(max_speakers)])
 
         # Do not capture stdout/stderr: pyannote progress and worker memory logs
-        # should remain visible in the parent terminal.
-        subprocess.run(args, check=True)
+        # should remain visible in the parent terminal. Popen is intentional: the
+        # parent thermal controller can suspend/resume this isolated worker while
+        # pyannote is actively using the GPU.
+        process = subprocess.Popen(args)
+        if thermal_controller is not None:
+            return_code = thermal_controller.monitor_process(
+                process,
+                label=f"diarization worker {spec.index + 1}",
+            )
+        else:
+            return_code = process.wait()
+
+        if return_code != 0:
+            raise subprocess.CalledProcessError(return_code, args)
 
         if not checkpoint.exists():
             raise RuntimeError(
@@ -497,7 +511,7 @@ def diarize_file_chunked(
     chunk_seconds: float = 900.0,
     overlap_seconds: float = 30.0,
     speaker_match_threshold: float = 0.50,
-    cooldown_seconds: float = 30.0,
+    thermal_controller: GpuThermalController | None = None,
     overwrite: bool = False,
 ) -> list[SpeakerTurn]:
     """Checkpointed diarization with one isolated worker process per chunk."""
@@ -541,6 +555,11 @@ def diarize_file_chunked(
             f"{spec.core_start / 60:.1f}-{spec.core_end / 60:.1f} min"
         )
 
+        if thermal_controller is not None:
+            thermal_controller.wait_until_safe(
+                reason=f"diarization worker {spec.index + 1}"
+            )
+
         _run_chunk_worker(
             src,
             cache_dir,
@@ -549,17 +568,11 @@ def diarize_file_chunked(
             num_speakers=num_speakers,
             min_speakers=min_speakers,
             max_speakers=max_speakers,
+            thermal_controller=thermal_controller,
         )
 
         existing_by_index[spec.index] = _chunk_from_json(checkpoint)
         print(f"  ✔ Chunk checkpoint saved: {checkpoint.name}")
-
-        if cooldown_seconds > 0 and spec.index < len(specs) - 1:
-            print(
-                f"  ❄ Cooling down for {cooldown_seconds:.0f}s before next worker...",
-                flush=True,
-            )
-            time.sleep(cooldown_seconds)
 
     # Checkpoints contain only compact CPU data (turns + speaker embeddings).
     # Loading these together is intentionally cheap compared with retaining

@@ -24,8 +24,9 @@ function InvokeUvSyncGuard {
     )
 
     $uvLock = Join-Path $ProjectRoot "uv.lock"
+    $pyproject = Join-Path $ProjectRoot "pyproject.toml"
     $cacheDir = Join-Path $ProjectRoot ".cache"
-    $stampFile = Join-Path $cacheDir "uv.lock.sha256"
+    $stampFile = Join-Path $cacheDir "uv-project.sha256"
 
     if (!(Test-Path -LiteralPath $uvLock)) {
         Write-Host "No uv.lock found at $uvLock. Skipping uv sync."
@@ -36,7 +37,9 @@ function InvokeUvSyncGuard {
         New-Item -ItemType Directory -Path $cacheDir | Out-Null
     }
 
-    $currentHash = GetFileSha256 -Path $uvLock
+    $lockHash = GetFileSha256 -Path $uvLock
+    $projectHash = GetFileSha256 -Path $pyproject
+    $currentHash = "$lockHash|$projectHash"
     $previousHash = if (Test-Path -LiteralPath $stampFile) {
         (Get-Content -LiteralPath $stampFile -Raw).Trim()
     }
@@ -45,7 +48,7 @@ function InvokeUvSyncGuard {
     }
 
     if ([string]::IsNullOrWhiteSpace($previousHash) -or $previousHash -ne $currentHash) {
-        Write-Host "uv.lock changed (or first run). Running: uv sync"
+        Write-Host "uv.lock/pyproject.toml changed (or first run). Running: uv sync"
         & uv sync
         if ($LASTEXITCODE -ne 0) {
             throw "uv sync failed with exit code $LASTEXITCODE"
